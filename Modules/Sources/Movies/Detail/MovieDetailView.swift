@@ -9,6 +9,7 @@ struct MovieDetailView: View {
 
     let movieId: Int
     @State private var viewModel = MovieDetailViewModel()
+    @State private var tabBarVisible = true
     @Environment(\.navigator) private var navigator
     @Environment(\.sceneGeometry) private var geo
 
@@ -35,6 +36,7 @@ struct MovieDetailView: View {
         .scrollIndicators(.hidden)
         .ignoresSafeArea(edges: .top)
         .ignoresSafeArea(edges: .horizontal)
+        .hidesOnVerticalScroll(for: .tabBar)
         .task {
             await viewModel.load(movieId: movieId)
         }
@@ -82,7 +84,6 @@ struct MovieDetailView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         SectionHeader("Storyline")
                         ExpandableText(detail.overview)
-                            .padding(.trailing, geo.safeAreaInsets.trailing)
                     }
                 }
 
