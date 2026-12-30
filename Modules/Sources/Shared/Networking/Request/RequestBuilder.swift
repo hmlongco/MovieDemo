@@ -1,6 +1,6 @@
 import Foundation
 
-public final class RequestBuilder {
+public final class RequestBuilder: Sendable {
     private let configuration: NetworkConfiguration
     
     public init(configuration: NetworkConfiguration) {

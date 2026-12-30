@@ -74,6 +74,7 @@ public struct HomeView: View {
 #if DEBUG
 #Preview {
     Container.shared.setupMovieMocks()
+    Container.shared.setupRatingMocks()
     HomeView()
 }
 #endif

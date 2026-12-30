@@ -1,6 +1,6 @@
 import Foundation
 
-public struct NetworkConfiguration {
+public struct NetworkConfiguration: Sendable {
     public let baseURL: URL
     public let defaultHeaders: [String: String]
     public let verbosity: NetworkClientVerbosity
@@ -17,7 +17,7 @@ public struct NetworkConfiguration {
     }
 }
 
-public enum NetworkClientVerbosity: Int {
+public enum NetworkClientVerbosity: Int, Sendable {
     case none
     case error
     case debug

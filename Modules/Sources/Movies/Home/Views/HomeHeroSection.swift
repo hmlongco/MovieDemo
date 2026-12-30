@@ -57,6 +57,7 @@ struct HomeHeroSection: View {
 #if DEBUG
 #Preview {
     Container.shared.setupMovieMocks()
+    Container.shared.setupRatingMocks()
     VStack {
         HomeHeroSection(refreshID: 1, onMovieTap: { _ in })
             .preferredColorScheme(.dark)

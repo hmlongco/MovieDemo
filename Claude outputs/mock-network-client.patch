@@ -1,0 +1,487 @@
+diff --git a/Modules/Sources/Shared/Dependencies/Container+Extensions.swift b/Modules/Sources/Shared/Dependencies/Container+Extensions.swift
+index 9490ec3..d7c3b23 100644
+--- a/Modules/Sources/Shared/Dependencies/Container+Extensions.swift
++++ b/Modules/Sources/Shared/Dependencies/Container+Extensions.swift
+@@ -26,7 +26,21 @@ extension Container {
+         self { ModelContext(self.modelContainer()!) }.singleton
+     }
+ 
++    /// The client services should use: the mock layer in DEBUG builds, the network layer otherwise.
++    /// Unscoped because it only forwards to a singleton. Not `.onDebug`, because Factory contexts
++    /// take precedence over `register`, which would stop tests from overriding this.
+     public var movieClient: Factory<NetworkClient> {
++        self {
++            #if DEBUG
++            return self.mockMovieClient()
++            #else
++            return self.movieNetworkClient()
++            #endif
++        }
++    }
++
++    /// The network layer, with no knowledge of mocks.
++    public var movieNetworkClient: Factory<NetworkClient> {
+         self {
+             StandardNetworkClient(
+                 configuration: NetworkConfiguration(baseURL: TMDBConfiguration.baseURL),
+@@ -59,33 +73,41 @@ extension Container {
+ 
+ #if DEBUG
+ extension Container {
++    /// The mock layer that `movieClient` resolves to in DEBUG builds. Register mocks here.
++    public var mockMovieClient: Factory<MockNetworkClient> {
++        self { StandardMockNetworkClient(client: self.movieNetworkClient()) }
++            .singleton
++    }
++
+     @discardableResult
+     public func setupMovieMocks() -> some View {
+-        movieClient().mock(TMDBEndpoint.getPopularMovies(page: 1), value: MovieResponse.mock1)
+-        movieClient().mock(TMDBEndpoint.getTopRated(page: 1), value: MovieResponse.mock1)
+-        movieClient().mock(TMDBEndpoint.getNowPlaying(page: 1), value: MovieResponse.mock1)
+-        movieClient().mock(TMDBEndpoint.getMovieDetails(id: 1), value: MovieDetail.mock1)
+-        movieClient().mock(TMDBEndpoint.getMovieCredits(id: 1), value: CreditsResponse.mock1)
+-        movieClient().mock(TMDBEndpoint.getGenres, value: GenreResponse.mock1)
+-        movieClient().mock(TMDBEndpoint.discover(page: 1, genreId: nil), value: MovieResponse.mock1)
+-        movieClient().mock(TMDBEndpoint.search(query: "", page: 1), value: MovieResponse.mock1)
+-        movieClient().mock(TMDBEndpoint.getPersonDetails(id: 1), value: PersonDetail.mock1)
+-        movieClient().mock(TMDBEndpoint.getPersonCombinedCredits(id: 1), value: PersonCombinedCredits.mock1)
++        let client = mockMovieClient()
++        client.mock(TMDBEndpoint.getPopularMovies(page: 1), value: MovieResponse.mock1)
++        client.mock(TMDBEndpoint.getTopRated(page: 1), value: MovieResponse.mock1)
++        client.mock(TMDBEndpoint.getNowPlaying(page: 1), value: MovieResponse.mock1)
++        client.mock(TMDBEndpoint.getMovieDetails(id: 1), value: MovieDetail.mock1)
++        client.mock(TMDBEndpoint.getMovieCredits(id: 1), value: CreditsResponse.mock1)
++        client.mock(TMDBEndpoint.getGenres, value: GenreResponse.mock1)
++        client.mock(TMDBEndpoint.discover(page: 1, genreId: nil), value: MovieResponse.mock1)
++        client.mock(TMDBEndpoint.search(query: "", page: 1), value: MovieResponse.mock1)
++        client.mock(TMDBEndpoint.getPersonDetails(id: 1), value: PersonDetail.mock1)
++        client.mock(TMDBEndpoint.getPersonCombinedCredits(id: 1), value: PersonCombinedCredits.mock1)
+         return EmptyView()
+     }
+ 
+     @discardableResult
+     public func setupMovieErrors(_ error: NetworkError = .serverError(statusCode: 503, data: nil)) -> some View {
+-        movieClient().mock(TMDBEndpoint.getPopularMovies(page: 1), error: error)
+-        movieClient().mock(TMDBEndpoint.getTopRated(page: 1), error: error)
+-        movieClient().mock(TMDBEndpoint.getNowPlaying(page: 1), error: error)
+-        movieClient().mock(TMDBEndpoint.getMovieDetails(id: 1), error: error)
+-        movieClient().mock(TMDBEndpoint.getMovieCredits(id: 1), error: error)
+-        movieClient().mock(TMDBEndpoint.getGenres, error: error)
+-        movieClient().mock(TMDBEndpoint.discover(page: 1, genreId: nil), error: error)
+-        movieClient().mock(TMDBEndpoint.search(query: "", page: 1), error: error)
+-        movieClient().mock(TMDBEndpoint.getPersonDetails(id: 1), error: error)
+-        movieClient().mock(TMDBEndpoint.getPersonCombinedCredits(id: 1), error: error)
++        let client = mockMovieClient()
++        client.mock(TMDBEndpoint.getPopularMovies(page: 1), error: error)
++        client.mock(TMDBEndpoint.getTopRated(page: 1), error: error)
++        client.mock(TMDBEndpoint.getNowPlaying(page: 1), error: error)
++        client.mock(TMDBEndpoint.getMovieDetails(id: 1), error: error)
++        client.mock(TMDBEndpoint.getMovieCredits(id: 1), error: error)
++        client.mock(TMDBEndpoint.getGenres, error: error)
++        client.mock(TMDBEndpoint.discover(page: 1, genreId: nil), error: error)
++        client.mock(TMDBEndpoint.search(query: "", page: 1), error: error)
++        client.mock(TMDBEndpoint.getPersonDetails(id: 1), error: error)
++        client.mock(TMDBEndpoint.getPersonCombinedCredits(id: 1), error: error)
+         return EmptyView()
+     }
+ 
+diff --git a/Modules/Sources/Shared/Networking/Core/NetworkClient.swift b/Modules/Sources/Shared/Networking/Core/NetworkClient.swift
+index ee912d9..bad49fc 100644
+--- a/Modules/Sources/Shared/Networking/Core/NetworkClient.swift
++++ b/Modules/Sources/Shared/Networking/Core/NetworkClient.swift
+@@ -5,13 +5,6 @@ public typealias NetworkResult = Decodable & Sendable
+ public protocol NetworkClient: Sendable {
+     func request(_ endpoint: any Endpoint) async throws -> (Data?, HTTPURLResponse?)
+     func request<T: NetworkResult>(_ endpoint: any Endpoint) async throws -> T
+-
+-    func mock(_ endpoint: any Endpoint, data: Data)
+-    func mock<T: NetworkResult>(_ endpoint: any Endpoint, value: T)
+-    func mock<E: Error>(_ endpoint: any Endpoint, error: E)
+-
+-    func reset(_ endpoint: any Endpoint)
+-    func resetAll() async
+ }
+ 
+ extension NetworkClient {
+diff --git a/Modules/Sources/Shared/Networking/Core/NetworkConfiguration.swift b/Modules/Sources/Shared/Networking/Core/NetworkConfiguration.swift
+index a949c96..23be485 100644
+--- a/Modules/Sources/Shared/Networking/Core/NetworkConfiguration.swift
++++ b/Modules/Sources/Shared/Networking/Core/NetworkConfiguration.swift
+@@ -1,6 +1,6 @@
+ import Foundation
+ 
+-public struct NetworkConfiguration {
++public struct NetworkConfiguration: Sendable {
+     public let baseURL: URL
+     public let defaultHeaders: [String: String]
+     public let verbosity: NetworkClientVerbosity
+@@ -17,7 +17,7 @@ public struct NetworkConfiguration {
+     }
+ }
+ 
+-public enum NetworkClientVerbosity: Int {
++public enum NetworkClientVerbosity: Int, Sendable {
+     case none
+     case error
+     case debug
+diff --git a/Modules/Sources/Shared/Networking/Core/StandardNetworkClient.swift b/Modules/Sources/Shared/Networking/Core/StandardNetworkClient.swift
+index 6d70708..6e4527d 100644
+--- a/Modules/Sources/Shared/Networking/Core/StandardNetworkClient.swift
++++ b/Modules/Sources/Shared/Networking/Core/StandardNetworkClient.swift
+@@ -7,12 +7,11 @@
+ 
+ import Foundation
+ 
+-public final class StandardNetworkClient: NetworkClient, @unchecked Sendable {
++public final class StandardNetworkClient: NetworkClient {
+     private let session: URLSession
+     private let requestBuilder: RequestBuilder
+     private let interceptors: [RequestInterceptor]
+     private let verbosity: NetworkClientVerbosity
+-    private var registry: [String: Any] = [:]
+ 
+     public init(
+         configuration: NetworkConfiguration = .default,
+@@ -28,10 +27,6 @@ public final class StandardNetworkClient: NetworkClient, @unchecked Sendable {
+     // MARK: - Request
+ 
+     public func request(_ endpoint: any Endpoint) async throws -> (Data?, HTTPURLResponse?) {
+-        if let data: Data = try mock(for: endpoint) {
+-            return (data, nil)
+-        }
+-
+         var request = try requestBuilder.build(from: endpoint)
+ 
+         for interceptor in interceptors {
+@@ -59,10 +54,6 @@ public final class StandardNetworkClient: NetworkClient, @unchecked Sendable {
+     }
+ 
+     public func request<T: NetworkResult>(_ endpoint: any Endpoint) async throws -> T {
+-        if let mock: T = try mock(for: endpoint) {
+-            return mock
+-        }
+-
+         let (data, _) = try await request(endpoint)
+ 
+         guard let data else {
+@@ -80,44 +71,4 @@ public final class StandardNetworkClient: NetworkClient, @unchecked Sendable {
+             throw NetworkError.decodingError(error)
+         }
+     }
+-
+-    private func mock<T>(for endpoint: any Endpoint) throws -> T? {
+-        guard let found = registry[endpoint.id] else {
+-            return nil
+-        }
+-        if let typed = found as? T {
+-            return typed
+-        }
+-        if let error = found as? Error {
+-            throw error
+-        }
+-        return nil
+-    }
+-
+-    // MARK: - Mock/Error/Test Registration
+-
+-    public func mock(_ endpoint: any Endpoint, data: Data) {
+-        registry[endpoint.id] = data
+-    }
+-
+-    public func mock(_ endpoint: any Endpoint, json: String) {
+-        registry[endpoint.id] = json.data(using: .utf8)
+-    }
+-
+-    public func mock<T: NetworkResult>(_ endpoint: any Endpoint, value: T) {
+-        registry[endpoint.id] = value
+-    }
+-
+-    public func mock<E: Error>(_ endpoint: any Endpoint, error: E) {
+-        registry[endpoint.id] = error
+-    }
+-
+-    public func reset(_ endpoint: any Endpoint) {
+-        registry.removeValue(forKey: endpoint.id)
+-    }
+-
+-    public func resetAll() {
+-        registry.removeAll()
+-    }
+-
+ }
+diff --git a/Modules/Sources/Shared/Networking/Mocking/MockNetworkClient.swift b/Modules/Sources/Shared/Networking/Mocking/MockNetworkClient.swift
+new file mode 100644
+index 0000000..a638f48
+--- /dev/null
++++ b/Modules/Sources/Shared/Networking/Mocking/MockNetworkClient.swift
+@@ -0,0 +1,19 @@
++#if DEBUG
++import Foundation
++
++/// A `NetworkClient` that answers from registered mocks and passes everything else through.
++public protocol MockNetworkClient: NetworkClient {
++    func mock(_ endpoint: any Endpoint, data: Data)
++    func mock<T: NetworkResult>(_ endpoint: any Endpoint, value: T)
++    func mock<E: Error>(_ endpoint: any Endpoint, error: E)
++
++    func reset(_ endpoint: any Endpoint)
++    func resetAll()
++}
++
++public extension MockNetworkClient {
++    func mock(_ endpoint: any Endpoint, json: String) {
++        mock(endpoint, data: Data(json.utf8))
++    }
++}
++#endif
+diff --git a/Modules/Sources/Shared/Networking/Mocking/StandardMockNetworkClient.swift b/Modules/Sources/Shared/Networking/Mocking/StandardMockNetworkClient.swift
+new file mode 100644
+index 0000000..127d739
+--- /dev/null
++++ b/Modules/Sources/Shared/Networking/Mocking/StandardMockNetworkClient.swift
+@@ -0,0 +1,110 @@
++#if DEBUG
++import Foundation
++import os
++
++public final class StandardMockNetworkClient: MockNetworkClient {
++
++    /// Thrown when a mock exists but can't satisfy the requested type. Passing through instead
++    /// would hide the bad mock behind a live request.
++    public struct TypeMismatch: LocalizedError {
++        public let endpoint: String
++        public let expected: String
++        public let found: String
++
++        public var errorDescription: String? {
++            "Mock for \(endpoint) is \(found), but \(expected) was requested."
++        }
++    }
++
++    private enum Mock: Sendable {
++        case data(Data)
++        case value(any Sendable)
++        case error(any Error)
++    }
++
++    private let client: any NetworkClient
++    private let registry = OSAllocatedUnfairLock<[String: Mock]>(initialState: [:])
++
++    /// - Parameter client: Handles any request that has no registered mock.
++    public init(client: any NetworkClient) {
++        self.client = client
++    }
++
++    // MARK: - Request
++
++    public func request(_ endpoint: any Endpoint) async throws -> (Data?, HTTPURLResponse?) {
++        switch registeredMock(for: endpoint) {
++        case .data(let data):
++            return (data, nil)
++        case .value(let value):
++            throw mismatch(endpoint, expected: Data.self, found: value)
++        case .error(let error):
++            throw error
++        case nil:
++            return try await client.request(endpoint)
++        }
++    }
++
++    public func request<T: NetworkResult>(_ endpoint: any Endpoint) async throws -> T {
++        switch registeredMock(for: endpoint) {
++        case .data(let data):
++            do {
++                return try endpoint.decoder.decode(T.self, from: data)
++            } catch {
++                throw NetworkError.decodingError(error)
++            }
++        case .value(let value):
++            guard let typed = value as? T else {
++                throw mismatch(endpoint, expected: T.self, found: value)
++            }
++            return typed
++        case .error(let error):
++            throw error
++        case nil:
++            return try await client.request(endpoint)
++        }
++    }
++
++    // MARK: - Registration
++
++    public func mock(_ endpoint: any Endpoint, data: Data) {
++        register(.data(data), for: endpoint)
++    }
++
++    public func mock<T: NetworkResult>(_ endpoint: any Endpoint, value: T) {
++        register(.value(value), for: endpoint)
++    }
++
++    public func mock<E: Error>(_ endpoint: any Endpoint, error: E) {
++        register(.error(error), for: endpoint)
++    }
++
++    public func reset(_ endpoint: any Endpoint) {
++        register(nil, for: endpoint)
++    }
++
++    public func resetAll() {
++        registry.withLock { $0.removeAll() }
++    }
++
++    // MARK: - Helpers
++
++    private func registeredMock(for endpoint: any Endpoint) -> Mock? {
++        let key: String = endpoint.id
++        return registry.withLock { $0[key] }
++    }
++
++    private func register(_ mock: Mock?, for endpoint: any Endpoint) {
++        let key: String = endpoint.id
++        registry.withLock { $0[key] = mock }
++    }
++
++    private func mismatch(_ endpoint: any Endpoint, expected: Any.Type, found: any Sendable) -> TypeMismatch {
++        let key: String = endpoint.id
++        let error = TypeMismatch(endpoint: key, expected: "\(expected)", found: "\(type(of: found))")
++        // View models often swallow errors, so make sure this one is visible.
++        print("ERR: \(error.localizedDescription)")
++        return error
++    }
++}
++#endif
+diff --git a/Modules/Sources/Shared/Networking/Request/RequestBuilder.swift b/Modules/Sources/Shared/Networking/Request/RequestBuilder.swift
+index 0a22916..cac5df8 100644
+--- a/Modules/Sources/Shared/Networking/Request/RequestBuilder.swift
++++ b/Modules/Sources/Shared/Networking/Request/RequestBuilder.swift
+@@ -1,6 +1,6 @@
+ import Foundation
+ 
+-public final class RequestBuilder {
++public final class RequestBuilder: Sendable {
+     private let configuration: NetworkConfiguration
+     
+     public init(configuration: NetworkConfiguration) {
+diff --git a/Modules/Tests/NetworkClientTests.swift b/Modules/Tests/NetworkClientTests.swift
+new file mode 100644
+index 0000000..75fc8b4
+--- /dev/null
++++ b/Modules/Tests/NetworkClientTests.swift
+@@ -0,0 +1,103 @@
++
++import FactoryKit
++import FactoryTesting
++import Foundation
++import Shared
++import Testing
++
++/// Stands in for the network layer so passthrough can be verified offline.
++private struct StubNetworkClient: NetworkClient {
++    private let data = Data(#"{"genres":[{"id":1,"name":"Live"}]}"#.utf8)
++
++    func request(_ endpoint: any Endpoint) async throws -> (Data?, HTTPURLResponse?) {
++        (data, nil)
++    }
++
++    func request<T: NetworkResult>(_ endpoint: any Endpoint) async throws -> T {
++        try endpoint.decoder.decode(T.self, from: data)
++    }
++}
++
++struct MockNetworkClientTests {
++
++    private let client = StandardMockNetworkClient(client: StubNetworkClient())
++    private let endpoint = TMDBEndpoint.getGenres
++
++    private func firstGenre() async throws -> String? {
++        let response: GenreResponse = try await client.request(endpoint)
++        return response.genres.first?.name
++    }
++
++    @Test func unmockedRequestPassesThrough() async throws {
++        #expect(try await firstGenre() == "Live")
++    }
++
++    @Test func unmockedRawRequestPassesThrough() async throws {
++        let (data, _) = try await client.request(endpoint)
++        #expect(data != nil)
++    }
++
++    @Test func mockedValueIsReturned() async throws {
++        client.mock(endpoint, value: GenreResponse.mock1)
++        #expect(try await firstGenre() == "Action")
++    }
++
++    @Test func mockedJSONIsDecoded() async throws {
++        client.mock(endpoint, json: #"{"genres":[{"id":2,"name":"Mocked"}]}"#)
++        #expect(try await firstGenre() == "Mocked")
++    }
++
++    @Test func malformedMockDataThrowsDecodingError() async {
++        client.mock(endpoint, json: "{}")
++        await #expect(throws: NetworkError.self) {
++            try await firstGenre()
++        }
++    }
++
++    @Test func mockedErrorIsThrown() async {
++        client.mock(endpoint, error: NetworkError.invalidResponse)
++        await #expect(throws: NetworkError.self) {
++            try await firstGenre()
++        }
++    }
++
++    @Test func mismatchedMockThrowsInsteadOfPassingThrough() async {
++        client.mock(endpoint, value: MovieResponse.mock1)
++        await #expect(throws: StandardMockNetworkClient.TypeMismatch.self) {
++            try await firstGenre()
++        }
++    }
++
++    @Test func resetRestoresPassthrough() async throws {
++        client.mock(endpoint, value: GenreResponse.mock1)
++        client.reset(endpoint)
++        #expect(try await firstGenre() == "Live")
++    }
++
++    @Test func resetAllRestoresPassthrough() async throws {
++        client.mock(endpoint, value: GenreResponse.mock1)
++        client.resetAll()
++        #expect(try await firstGenre() == "Live")
++    }
++}
++
++@MainActor
++@Suite(.container)
++struct MovieClientInjectionTests {
++
++    @Test func serviceUsesMockThenFallsBackToNetworkLayer() async throws {
++        Container.shared.movieNetworkClient.register { StubNetworkClient() }
++        let service = Container.shared.movieService()
++
++        Container.shared.mockMovieClient().mock(TMDBEndpoint.getGenres, value: GenreResponse.mock1)
++        #expect(try await service.getGenres().genres.first?.name == "Action")
++
++        Container.shared.mockMovieClient().reset(TMDBEndpoint.getGenres)
++        #expect(try await service.getGenres().genres.first?.name == "Live")
++    }
++
++    @Test func movieClientCanStillBeOverridden() {
++        Container.shared.movieClient.register { StubNetworkClient() }
++        #expect(Container.shared.movieClient() is StubNetworkClient)
++    }
++}
+diff --git a/README.md b/README.md
+index 1826c1c..1d80554 100644
+--- a/README.md
++++ b/README.md
+@@ -63,7 +63,7 @@ extension Container: AutoRegistering {
+ }
+ ```
+ 
+-In debug builds, `Container.setupMovieMocks()` and `setupMovieErrors()` replaces the network client with pre-recorded responses, so every SwiftUI Preview and unit test can run without hitting the network.
++In debug builds, `movieClient` resolves to a `MockNetworkClient` layered over the real network client. `Container.setupMovieMocks()` and `setupMovieErrors()` register responses with that layer, so SwiftUI Previews and unit tests can run without hitting the network. Any endpoint without a registered mock passes through to the network. Release builds use the network client directly.
+ 
+ ### Navigation — Navigator
+ 

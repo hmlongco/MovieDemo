@@ -63,7 +63,7 @@ extension Container: AutoRegistering {
 }
 ```
 
-In debug builds, `Container.setupMovieMocks()` and `setupMovieErrors()` replaces the network client with pre-recorded responses, so every SwiftUI Preview and unit test can run without hitting the network.
+In debug builds, `movieClient` resolves to a `MockNetworkClient` layered over the real network client. `Container.setupMovieMocks()` and `setupMovieErrors()` register responses with that layer, so SwiftUI Previews and unit tests can run without hitting the network. Any endpoint without a registered mock passes through to the network. Release builds use the network client directly.
 
 ### Navigation — Navigator
 

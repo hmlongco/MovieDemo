@@ -49,3 +49,13 @@ private struct HeroNavigationButtonStyle: ButtonStyle {
         }
     }
 }
+
+#if DEBUG
+#Preview {
+    VStack {
+        HeroNavigationButtons(isEnabled: true, showPrevious: {}, showNext: {})
+        HeroNavigationButtons(isEnabled: false, showPrevious: {}, showNext: {})
+    }
+    .preferredColorScheme(.dark)
+}
+#endif

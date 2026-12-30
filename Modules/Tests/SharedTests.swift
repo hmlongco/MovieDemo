@@ -249,13 +249,13 @@ struct MovieRatingRepositoryTests {
 
     @Test func unratedMovieReturnsZero() {
         let repo = MovieRatingRepository()
-        #expect(repo.rating(for: 1) == 0)
+        #expect((repo.ratings[1] ?? 0) == 0)
     }
 
     @Test func settingRatingPersists() {
         let repo = MovieRatingRepository()
         repo.setRating(4, for: 1)
-        #expect(repo.rating(for: 1) == 4)
+        #expect((repo.ratings[1] ?? 0) == 4)
     }
 
     @Test func updatingRatingOverwritesRatherThanDuplicating() {
@@ -267,7 +267,7 @@ struct MovieRatingRepositoryTests {
         // second row instead of updating the existing one, this would crash while building the
         // ratings dictionary (duplicate keys), not just return a stale value.
         let reloaded = MovieRatingRepository()
-        #expect(reloaded.rating(for: 1) == 5)
+        #expect((reloaded.ratings[1] ?? 0) == 5)
     }
 
     @Test func freshRepositoryReloadsPersistedRatings() {
@@ -275,7 +275,7 @@ struct MovieRatingRepositoryTests {
         first.setRating(2, for: 42)
 
         let second = MovieRatingRepository()
-        #expect(second.rating(for: 42) == 2)
+        #expect((second.ratings[42] ?? 0) == 2)
     }
 
 }

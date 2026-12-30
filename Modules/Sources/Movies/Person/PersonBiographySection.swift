@@ -1,4 +1,5 @@
 import Shared
+import FactoryKit
 import SwiftUI
 
 struct PersonBiographySection: View {
@@ -11,4 +12,9 @@ struct PersonBiographySection: View {
             ExpandableText(biography)
         }
     }
+}
+
+#Preview {
+    PersonBiographySection(biography: "This is my bio. There are others like it, but this one is mine. Does this movie quote sound familiar?")
+        .preferredColorScheme(.dark)
 }

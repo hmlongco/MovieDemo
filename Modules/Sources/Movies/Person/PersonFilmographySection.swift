@@ -16,3 +16,11 @@ struct PersonFilmographySection: View {
         }
     }
 }
+
+#if DEBUG
+#Preview {
+    PersonFilmographySection(credits: [.mock1, .mock2, .mock3])
+        .padding()
+        .preferredColorScheme(.dark)
+}
+#endif

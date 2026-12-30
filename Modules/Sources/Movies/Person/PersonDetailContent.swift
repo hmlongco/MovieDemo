@@ -24,3 +24,12 @@ struct PersonDetailContent: View {
         .padding(.bottom, 40)
     }
 }
+
+#if DEBUG
+#Preview {
+    ScrollView {
+        PersonDetailContent(detail: .mock1, filmography: [.mock1, .mock2, .mock3])
+    }
+    .preferredColorScheme(.dark)
+}
+#endif
